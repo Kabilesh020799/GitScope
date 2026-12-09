@@ -67,15 +67,17 @@ const fetchLastPageCount = async (getPageFn, repoUrlState) => {
 
 // get total commits infor for the repo
 const getTotalCommits = async (repoUrlState) => {
-  const { total, lastPageData } = await fetchLastPageCount(
-    getCommits,
-    repoUrlState
-  );
+  try {
+    const { total, lastPageData } = await fetchLastPageCount(getCommits, repoUrlState);
 
-  return {
-    length: total,
-    createdYear: lastPageData?.[lastPageData?.length - 1]?.commit?.author?.date,
-  };
+    return {
+      length: total,
+      createdYear: lastPageData?.[lastPageData?.length - 1]?.commit?.author?.date,
+    };
+  } catch (error) {
+    if (error.status === 409) return { length: 0 };
+    throw error;
+  }
 };
 
 // get total pull requests infor for the repo

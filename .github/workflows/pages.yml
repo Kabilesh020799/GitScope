@@ -36,7 +36,6 @@ jobs:
         env:
           PUBLIC_URL: ${{ steps.pages.outputs.base_path }}
           REACT_APP_GITHUB_PAGES: 'true'
-          REACT_APP_API_URL: ${{ vars.PAGES_API_URL }}
       - uses: actions/upload-pages-artifact@v4
         with:
           path: build

@@ -2,6 +2,7 @@ import React from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useSelector } from "react-redux";
 import AuthControls from "../auth-controls/AuthControls";
+import { isGitHubPages } from "../../constants/api";
 
 const AppShell = ({ children }) => {
   const location = useLocation();
@@ -9,7 +10,9 @@ const AppShell = ({ children }) => {
   const repoUrl = useSelector((state) => state.loginReducer.repoUrl);
   const repoName = repoUrl?.split("/").filter(Boolean).slice(-2).join("/");
 
-  if (location.pathname === "/login" || !token) return children;
+  if (isGitHubPages ? location.pathname === "/search" : location.pathname === "/login" || !token) {
+    return children;
+  }
 
   return (
     <div className="app-shell">
@@ -28,7 +31,7 @@ const AppShell = ({ children }) => {
         </nav>
         <div className="app-header-actions">
           {repoName && <span className="active-repository" title={repoUrl}><span aria-hidden="true">⌁</span> {repoName}</span>}
-          <AuthControls />
+          {!isGitHubPages && <AuthControls />}
         </div>
       </header>
       <main className="app-main" id="main-content" tabIndex={-1}>{children}</main>

@@ -1,4 +1,4 @@
-import { API_BASE_URL } from "./constants/api";
+import { API_BASE_URL, isGitHubPages } from "./constants/api";
 import { getStorage } from "./utils/common-utils";
 
 export class ApiError extends Error {
@@ -13,18 +13,25 @@ export class ApiError extends Error {
 }
 
 const request = async (url, options = {}) => {
-  const token = getStorage("token");
+  if (isGitHubPages && options.method !== "GET") {
+    throw new Error("Guest access supports read-only repository requests.");
+  }
+
+  const token = isGitHubPages ? null : getStorage("token");
   const headers = new Headers(options.headers || {});
   headers.set("Accept", "application/vnd.github+json");
+  if (isGitHubPages) headers.delete("Authorization");
   if (token) headers.set("Authorization", `Bearer ${token}`);
   if (options.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
 
-  const response = await fetch(
-    `${API_BASE_URL || ""}/api/github/${String(url).replace(/^\/+/, "")}`,
-    { ...options, headers }
-  );
+  const base = isGitHubPages ? "https://api.github.com/repos" : `${API_BASE_URL}/api/github`;
+  const response = await fetch(`${base}/${String(url).replace(/^\/+/, "")}`, {
+    ...options,
+    ...(isGitHubPages ? { credentials: "omit" } : {}),
+    headers,
+  });
 
   if (!response.ok) {
     const body = await response.clone().json().catch(() => null);

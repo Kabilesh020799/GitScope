@@ -24,7 +24,8 @@ const constructGitUrl = (repoUrl, key) => {
     const [user, rawRepoName] = parsed.pathname.split("/").filter(Boolean);
     const repoName = rawRepoName?.replace(/\.git$/, "");
     if (!user || !repoName) return "";
-    return `${encodeURIComponent(user)}/${encodeURIComponent(repoName)}/${key || ""}`;
+    const repository = `${encodeURIComponent(user)}/${encodeURIComponent(repoName)}`;
+    return key ? `${repository}/${key}` : repository;
   } catch {
     return "";
   }

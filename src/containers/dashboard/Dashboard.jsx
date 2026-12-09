@@ -14,7 +14,7 @@ const Dashboard = () => {
     (state) => state.commitReducer
   );
   const { repoUrl } = useSelector((state) => state.loginReducer);
-  const loading = useDashboardStats(repoUrl);
+  const { loading, error } = useDashboardStats(repoUrl);
   const repositoryName = repoUrl.split("/").filter(Boolean).slice(-2).join(" / ");
 
   if (!repoUrl) {
@@ -32,6 +32,16 @@ const Dashboard = () => {
     return (
       <div className="dashboard-loading" role="status" aria-label="Loading repository insights">
         <CircularProgress size={80} thickness={4} />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="dashboard-error">
+        <h1>Could not load repository activity</h1>
+        <p role="alert">{error}</p>
+        <NavLink to="/search">Choose a repository</NavLink>
       </div>
     );
   }
