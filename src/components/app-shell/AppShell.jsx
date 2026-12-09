@@ -13,7 +13,10 @@ const AppShell = ({ children }) => {
 
   return (
     <div className="app-shell">
-      <a className="skip-link" href="#main-content">Skip to content</a>
+      <a className="skip-link" href="#main-content" onClick={(event) => {
+        event.preventDefault();
+        document.getElementById("main-content").focus();
+      }}>Skip to content</a>
       <header className="app-header">
         <NavLink className="app-brand" to="/search" aria-label="GitScope repository search">
           <span className="app-brand-mark" aria-hidden="true">G</span>
@@ -28,7 +31,7 @@ const AppShell = ({ children }) => {
           <AuthControls />
         </div>
       </header>
-      <main className="app-main" id="main-content">{children}</main>
+      <main className="app-main" id="main-content" tabIndex={-1}>{children}</main>
     </div>
   );
 };

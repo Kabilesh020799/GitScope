@@ -54,6 +54,16 @@ docker compose down -v        # stop and delete the local database volume
 
 ## Configuration
 
+### GitHub Pages
+
+The [GitScope Pages site](https://kabilesh020799.github.io/GitScope/) publishes the React frontend. In the repository’s **Settings → Pages**, set **Source** to **GitHub Actions**. The **Deploy to GitHub Pages** workflow validates and publishes the frontend on pushes to `main`. You can also run it on `main` from the **Actions** tab. Pages links use paths such as `/GitScope/#/login` so they work when opened directly or refreshed.
+
+For sign-in and analytics, run the Go API and PostgreSQL on external hosting and expose the API over HTTPS. Configure the API with `ALLOWED_ORIGINS=https://kabilesh020799.github.io`, using the site’s origin without `/GitScope/`. Keep the GitHub token, database credentials, and JWT secret on the API server.
+
+Set the public HTTPS API base URL in the repository’s **Settings → Secrets and variables → Actions → Variables** as `PAGES_API_URL`, then rerun the deployment. A build without that variable publishes the frontend with sign-in unavailable.
+
+### Local development
+
 Create `backend/.env` for local development. Never commit it.
 
 ```dotenv
@@ -126,6 +136,7 @@ The experimental Kubernetes resources under `backend-microservices/k8s/` require
 - `backend-microservices/`: experimental service decomposition
 - `microfrontends/`: archived Module Federation/CRA experiments
 - `.github/workflows/ci.yml`: continuous validation
+- `.github/workflows/pages.yml`: GitHub Pages deployment
 
 ## Security notes
 

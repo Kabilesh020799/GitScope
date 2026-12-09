@@ -1,8 +1,11 @@
 import React from 'react';
-import { BrowserRouter as Router } from 'react-router-dom';
+import { BrowserRouter, HashRouter } from 'react-router-dom';
 import './App.css';
 import MainRoute from './router/route';
 import AppShell from './components/app-shell/AppShell';
+import { isGitHubPages } from './constants/api';
+
+const Router = isGitHubPages ? HashRouter : BrowserRouter;
 
 function App() {
   return (

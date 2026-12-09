@@ -23,14 +23,15 @@ func cors(allowed map[string]bool) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			origin := r.Header.Get("Origin")
+			w.Header().Add("Vary", "Origin")
 			if origin != "" && !allowed[origin] {
 				http.Error(w, "Origin not allowed", http.StatusForbidden)
 				return
 			}
 			if origin != "" {
 				w.Header().Set("Access-Control-Allow-Origin", origin)
-				w.Header().Set("Vary", "Origin")
 				w.Header().Set("Access-Control-Allow-Credentials", "true")
+				w.Header().Set("Access-Control-Expose-Headers", "Link, X-RateLimit-Remaining, X-RateLimit-Reset")
 			}
 			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
 			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
@@ -64,14 +65,13 @@ func main() {
 	defer db.Pool.Close()
 
 	r := mux.NewRouter()
-	r.Use(cors(parseOrigins(os.Getenv("ALLOWED_ORIGINS"))))
 	r.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"status":"ok"}`))
 	}).Methods(http.MethodGet)
-	r.HandleFunc("/login", handlers.Login).Methods(http.MethodPost, http.MethodOptions)
-	r.HandleFunc("/signup", handlers.Signup).Methods(http.MethodPost, http.MethodOptions)
+	r.HandleFunc("/login", handlers.Login).Methods(http.MethodPost)
+	r.HandleFunc("/signup", handlers.Signup).Methods(http.MethodPost)
 	protected := r.PathPrefix("/api").Subrouter()
 	protected.Use(middleware.JWTAuthentication)
 	protected.HandleFunc("/profile", handlers.Profile).Methods(http.MethodGet)
@@ -83,7 +83,8 @@ func main() {
 	if addr == "" {
 		addr = ":10000"
 	}
-	srv := &http.Server{Addr: addr, Handler: r, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
+	handler := cors(parseOrigins(os.Getenv("ALLOWED_ORIGINS")))(r)
+	srv := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
 	go func() {
 		log.Printf("Server starting on %s", addr)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

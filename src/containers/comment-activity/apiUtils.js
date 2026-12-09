@@ -6,10 +6,10 @@ let negativeWords = [];
 
 const loadWordLists = async () => {
   if (!positiveWords.length || !negativeWords.length) {
-    const posRes = await fetch("/positive-words.txt");
+    const posRes = await fetch(`${process.env.PUBLIC_URL || ""}/positive-words.txt`);
     positiveWords = (await posRes.text()).split(/\s+/).filter(Boolean);
 
-    const negRes = await fetch("/negative-words.txt");
+    const negRes = await fetch(`${process.env.PUBLIC_URL || ""}/negative-words.txt`);
     negativeWords = (await negRes.text()).split(/\s+/).filter(Boolean);
   }
 };
