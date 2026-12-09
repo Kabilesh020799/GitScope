@@ -1,95 +1,73 @@
 import api from "../../requests";
-import { constructGitUrl, getLinkPage, getStorage, mapWithConcurrency } from "../../utils/common-utils";
+import { isGitHubPages } from "../../constants/api";
+import { constructGitUrl, getLinkPage } from "../../utils/common-utils";
 
-let positiveWords = [];
-let negativeWords = [];
+const GUEST_COMMENT_PAGES = 5;
+let wordLists;
 
-const loadWordLists = async () => {
-  if (!positiveWords.length || !negativeWords.length) {
-    const posRes = await fetch(`${process.env.PUBLIC_URL || ""}/positive-words.txt`);
-    positiveWords = (await posRes.text()).split(/\s+/).filter(Boolean);
-
-    const negRes = await fetch(`${process.env.PUBLIC_URL || ""}/negative-words.txt`);
-    negativeWords = (await negRes.text()).split(/\s+/).filter(Boolean);
-  }
+const loadWordList = async (name) => {
+  const response = await fetch(`${process.env.PUBLIC_URL || ""}/${name}-words.txt`);
+  if (!response.ok) throw new Error("Could not load the sentiment word lists.");
+  return new Set((await response.text()).toLowerCase().split(/\s+/).filter(Boolean));
 };
 
-const extractWordsBySentiment = (text, sentimentList) => {
-  const countMap = {};
-  if (!text) return countMap;
+const loadWordLists = () => {
+  wordLists ||= Promise.all([loadWordList("positive"), loadWordList("negative")])
+    .catch((error) => {
+      wordLists = null;
+      throw error;
+    });
+  return wordLists;
+};
 
-  text.split(/\s+/).forEach((word) => {
-    if (sentimentList.includes(word)) {
-      countMap[word] = (countMap[word] || 0) + 1;
+const getAllComments = async ({ year, repoUrl, signal }) => {
+  const start = new Date(Date.UTC(year, 0, 1)).toISOString();
+  const end = new Date(Date.UTC(year + 1, 0, 1)).toISOString();
+  const pages = new Map();
+  const fetchPage = async (page) => {
+    if (!pages.has(page)) {
+      const response = await api.get(constructGitUrl(repoUrl,
+        `issues/comments?per_page=100&sort=created&direction=asc&since=${encodeURIComponent(start)}&page=${page}`
+      ), { signal });
+      pages.set(page, { comments: await response.json(), links: response.headers.get("Link") });
     }
-  });
-
-  return countMap;
-};
-
-const mergeWordCounts = (base, additional) => {
-  for (const [word, count] of Object.entries(additional)) {
-    base[word] = (base[word] || 0) + count;
-  }
-  return base;
-};
-
-const fetchCommentsPage = async (repoUrl, page, since) => {
-  try {
-    const res = await api.get(
-      constructGitUrl(
-        repoUrl,
-        `issues/comments?per_page=100&since=${since}&page=${page}`
-      )
-    );
-    return res.json();
-  } catch (err) {
-    return [];
-  }
-};
-
-const getAllComments = async ({ year, repoUrl: repoUrlParam }) => {
-  await loadWordLists();
-  const repoUrl = repoUrlParam || getStorage("repo-url");
-  const since = new Date(year, 0, 1).toISOString();
-
-  const firstRes = await api.get(
-    constructGitUrl(
-      repoUrl,
-      `issues/comments?per_page=100&since=${since}&page=1`
-    )
-  );
-  const firstComments = await firstRes.json();
-  const totalPages = getLinkPage(firstRes.headers.get("Link"), "last") || 1;
-
-  let allComments = [...firstComments];
-
-  if (totalPages > 1) {
-    const pageNumbers = Array.from({ length: totalPages - 1 }, (_, i) => i + 2);
-    const pages = await mapWithConcurrency(
-      pageNumbers,
-      (page) => fetchCommentsPage(repoUrl, page, since),
-      6
-    );
-    pages.forEach((pageData) => allComments.push(...pageData));
-  }
-
-  const filtered = allComments.filter(
-    (item) => new Date(item?.created_at).getFullYear() === year
-  );
-
-  const pW = {};
-  const nW = {};
-
-  filtered.forEach(({ body }) => {
-    mergeWordCounts(pW, extractWordsBySentiment(body, positiveWords));
-    mergeWordCounts(nW, extractWordsBySentiment(body, negativeWords));
-  });
-
-  return {
-    extractPositiveWords: pW,
-    extractNegativeWords: nW,
+    return pages.get(page);
   };
+
+  const [[positive, negative], first] = await Promise.all([loadWordLists(), fetchPage(1)]);
+  const lastPage = getLinkPage(first.links, "last") || 1;
+  let page = 1;
+  let high = lastPage;
+
+  // The API filters by update time. Find where comments created this year begin.
+  while (page < high) {
+    const middle = Math.floor((page + high) / 2);
+    const { comments } = await fetchPage(middle);
+    if (comments.at(-1)?.created_at < start) page = middle + 1;
+    else high = middle;
+  }
+
+  const extractPositiveWords = {};
+  const extractNegativeWords = {};
+  let commentCount = 0;
+  let scanned = 0;
+  const limit = isGitHubPages ? GUEST_COMMENT_PAGES : Infinity;
+
+  while (page && scanned < limit) {
+    const { comments, links } = await fetchPage(page);
+    for (const { body, created_at: created } of comments) {
+      if (created < start || created >= end) continue;
+      commentCount += 1;
+      for (const word of body?.toLowerCase().match(/[a-z]+(?:[-'][a-z]+)*/g) || []) {
+        if (positive.has(word)) extractPositiveWords[word] = (extractPositiveWords[word] || 0) + 1;
+        if (negative.has(word)) extractNegativeWords[word] = (extractNegativeWords[word] || 0) + 1;
+      }
+    }
+    scanned += 1;
+    page = comments.at(-1)?.created_at >= end ? null : getLinkPage(links, "next");
+  }
+
+  return { extractPositiveWords, extractNegativeWords, commentCount, truncated: Boolean(page) };
 };
 
 export { getAllComments };

@@ -1,14 +1,13 @@
 import React, { useState } from "react";
 import NetworkGraph from "../../components/network-graph/networkGraph";
-import { useSelector } from "react-redux";
 import "./style.scss";
 import { CircularProgress } from "@mui/material";
 import { useNavigate } from "react-router-dom";
 import { usePullRequests } from "../../hooks/usePullRequests";
+import { isGitHubPages } from "../../constants/api";
+import { GUEST_PULL_REQUESTS } from "./apiUtils";
 
 const ContributorRelation = () => {
-  const { pullRequests } = useSelector((state) => state.commitReducer);
-
   const [highlightedPrId, setHighlightedPrId] = useState(null);
   const [prInput, setPrInput] = useState("");
   const navigate = useNavigate();
@@ -16,7 +15,7 @@ const ContributorRelation = () => {
   const onClickDashboard = () => {
     navigate("/dashboard");
   };
-  const loading = usePullRequests();
+  const { loading, error, pullRequests } = usePullRequests(highlightedPrId);
 
   return (
     <div className="contributor-relation">
@@ -26,24 +25,29 @@ const ContributorRelation = () => {
           <span aria-hidden="true">←</span> Dashboard
         </button>
       </header>
-      <form className="contributor-relation-content" onSubmit={(event) => { event.preventDefault(); setHighlightedPrId(prInput.trim() || null); }}>
+      <form className="contributor-relation-content" onSubmit={(event) => { event.preventDefault(); setHighlightedPrId(prInput.trim().replace(/^#/, "") || null); }}>
         <label className="content-head" htmlFor="pr-highlight">Highlight a pull request</label>
         <div className="content-control">
         <input
           id="pr-highlight"
           className="content-input"
           inputMode="numeric"
+          pattern="#?[1-9][0-9]*"
           placeholder="e.g. 142"
           value={prInput}
           onChange={(event) => setPrInput(event.target.value)}
         />
-        <button type="submit">Highlight</button></div>
+        <button type="submit">{isGitHubPages ? "Show pull request" : "Highlight"}</button>
+        {highlightedPrId && <button type="button" onClick={() => { setPrInput(""); setHighlightedPrId(null); }}>Clear</button>}</div>
       </form>
+      {isGitHubPages && <p>{highlightedPrId ? `Pull request #${highlightedPrId}` : `Showing up to ${GUEST_PULL_REQUESTS} recently updated pull requests.`}</p>}
       {loading ? (
-        <div className="contributor-relation-loader">
+        <div className="contributor-relation-loader" role="status" aria-label="Loading pull requests">
           <CircularProgress />
         </div>
-      ) : pullRequests?.length ? (
+      ) : error ? (
+        <div className="contributor-relation-empty" role="alert">{error}</div>
+      ) : pullRequests.length ? (
         <NetworkGraph
           pullRequests={pullRequests}
           highlightedPrId={highlightedPrId}

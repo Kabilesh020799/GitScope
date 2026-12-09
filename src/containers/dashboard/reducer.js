@@ -12,6 +12,7 @@ const commitSlice = createSlice({
     comments: [],
     totalPulls: 0,
     pullRequests: [],
+    summaryRepoUrl: "",
   },
   reducers: {
     addCommits(state, action) {
@@ -74,6 +75,9 @@ const commitSlice = createSlice({
     clearPullRequests(state) {
       state.pullRequests = [];
     },
+    setSummaryRepoUrl(state, action) {
+      state.summaryRepoUrl = action.payload;
+    },
     resetDashboard() {
       return commitSlice.getInitialState();
     },
@@ -101,6 +105,7 @@ export const {
   clearPulls,
   setPullRequests,
   clearPullRequests,
+  setSummaryRepoUrl,
   resetDashboard,
 } = commitSlice.actions;
 

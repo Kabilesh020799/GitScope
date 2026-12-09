@@ -4,6 +4,7 @@ import { dates, months } from "./constants";
 import "./style.scss";
 
 const DEFAULT_MARGIN = { top: 30, right: 30, bottom: 30, left: 30 };
+const commitDate = (commit) => new Date(commit?.commit?.committer?.date || commit?.commit?.author?.date);
 
 const Heatmap = ({ data, margin = DEFAULT_MARGIN }) => {
   const [selectedDayCommits, setSelectedDayCommits] = useState([]);
@@ -16,10 +17,10 @@ const Heatmap = ({ data, margin = DEFAULT_MARGIN }) => {
   const handleDayClick = useCallback((month, day) => {
     const dayCommits = data
       .filter((commit) => {
-        const date = new Date(commit?.commit?.author?.date);
-        return date.toLocaleString("default", { month: "short" }) === month && date.getDate() === Number(day);
+        const date = commitDate(commit);
+        return months[date.getUTCMonth()] === month && date.getUTCDate() === Number(day);
       })
-      .sort((a, b) => new Date(b?.commit?.author?.date) - new Date(a?.commit?.author?.date));
+      .sort((a, b) => commitDate(b) - commitDate(a));
     setSelectedDayCommits(dayCommits);
     setSelectedDate(`${month} ${day}`);
     setShowModal(true);
@@ -31,9 +32,9 @@ const Heatmap = ({ data, margin = DEFAULT_MARGIN }) => {
     const commitCounts = {};
 
     data.forEach((commit) => {
-      const date = new Date(commit?.commit?.author?.date);
-      const month = date.toLocaleString("default", { month: "short" });
-      const day = date.getDate();
+      const date = commitDate(commit);
+      const month = months[date.getUTCMonth()];
+      const day = date.getUTCDate();
       const key = `${month}-${day}`;
       commitCounts[key] = (commitCounts[key] || 0) + 1;
     });
@@ -248,11 +249,10 @@ const Heatmap = ({ data, margin = DEFAULT_MARGIN }) => {
                         )}
                       </div>
                       <div className="commit-time">
-                        {new Date(
-                          commit?.commit?.author?.date
-                        ).toLocaleTimeString([], {
+                        {commitDate(commit).toLocaleTimeString([], {
                           hour: "2-digit",
                           minute: "2-digit",
+                          timeZone: "UTC",
                         })}
                       </div>
                     </li>

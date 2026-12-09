@@ -13,6 +13,12 @@ const getStorage = (key) => {
 
 const removeStorage = (key) => localStorage.removeItem(key);
 
+const parseRepositoryUrl = (input) => {
+  const match = /^(?:https?:\/\/github\.com\/)?([a-z0-9-]+)\/([a-z0-9_.-]+)\/?$/i.exec(input?.trim());
+  const name = match?.[2].replace(/\.git$/, "");
+  return !name || name === "." || name === ".." ? "" : `https://github.com/${match[1]}/${name}`;
+};
+
 const constructGitUrl = (repoUrl, key) => {
   if (!repoUrl) {
     console.error("Repo URL is not available!");
@@ -71,6 +77,7 @@ export {
   setStorage,
   getStorage,
   removeStorage,
+  parseRepositoryUrl,
   constructGitUrl,
   extractRepoName,
   getHeaders,

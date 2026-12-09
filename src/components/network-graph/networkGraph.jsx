@@ -60,28 +60,34 @@ const buildGraph = (pullRequests) => {
   const linkMap = new Map();
 
   pullRequests.forEach((pr) => {
-    const author = pr.user.login;
+    const author = pr.user?.login;
+    if (!author) return;
     if (!nodeMap.has(author)) {
       nodeMap.set(author, {
         id: author,
         prsAuthored: 0,
         prsReviewed: 0,
+        pullNumbers: new Set(),
         pullUrl: pr.pullUrl,
       });
     }
     nodeMap.get(author).prsAuthored += 1;
+    nodeMap.get(author).pullNumbers.add(String(pr.number));
 
     pr.reviews?.forEach((review) => {
-      const reviewer = review.user.login;
+      const reviewer = review.user?.login;
+      if (!reviewer) return;
       if (!nodeMap.has(reviewer)) {
         nodeMap.set(reviewer, {
           id: reviewer,
           prsAuthored: 0,
           prsReviewed: 0,
+          pullNumbers: new Set(),
           pullUrl: pr.pullUrl,
         });
       }
       nodeMap.get(reviewer).prsReviewed += 1;
+      nodeMap.get(reviewer).pullNumbers.add(String(pr.number));
 
       const linkKey = `${reviewer}->${author}`;
       if (!linkMap.has(linkKey)) {
@@ -104,7 +110,7 @@ const NetworkGraph = ({ pullRequests, highlightedPrId }) => {
   const graph = useMemo(() => buildGraph(pullRequests), [pullRequests]);
 
   useEffect(() => {
-    if (!graph.nodes.length || !graph.links.length) return;
+    if (!graph.nodes.length) return;
 
     const svg = d3.select(svgRef.current);
     const tooltip = d3.select(tooltipRef.current);
@@ -152,7 +158,7 @@ const NetworkGraph = ({ pullRequests, highlightedPrId }) => {
       .join("circle")
       .attr("r", (d) => 5 + ((d.prsAuthored || 0) + (d.prsReviewed || 0)) * 1.5)
       .attr("fill", (d) =>
-        highlightedPrId && d.pullUrl?.endsWith(`/${highlightedPrId}`)
+        highlightedPrId && d.pullNumbers.has(highlightedPrId)
           ? "#f87171"
           : "#60a5fa"
       )
@@ -166,7 +172,7 @@ const NetworkGraph = ({ pullRequests, highlightedPrId }) => {
       })
       .on("mouseout", () => tooltip.style("visibility", "hidden"))
       .on("click", (event, d) => {
-        if (d.pullUrl) window.open(d.pullUrl, "_blank");
+        if (d.pullUrl) window.open(d.pullUrl, "_blank", "noopener,noreferrer");
       });
 
     simulation.on("tick", () => {

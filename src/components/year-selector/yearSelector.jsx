@@ -9,7 +9,7 @@ const YearSelector = ({
 }) => {
   return (
     <div className="year-selector" role="group" aria-label="Select reporting period">
-      {hasAllTime && years.length && (
+      {hasAllTime && years.length > 0 && (
         <button
           type="button"
           key="all"

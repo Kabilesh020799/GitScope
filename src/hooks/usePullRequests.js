@@ -1,25 +1,30 @@
 import { useEffect, useState } from "react";
-import { useDispatch, useSelector } from "react-redux";
+import { useSelector } from "react-redux";
 import { fetchPullRequests } from "../containers/contributor-relation/apiUtils";
-import { setPullRequests } from "../containers/dashboard/reducer";
+import { isGitHubPages } from "../constants/api";
 
-export const usePullRequests = () => {
-  const dispatch = useDispatch();
+export const usePullRequests = (highlightedNumber) => {
   const repoUrl = useSelector((state) => state.loginReducer.repoUrl);
+  const number = isGitHubPages ? highlightedNumber : null;
+  const [pullRequests, setPullRequests] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    let active = true;
-    fetchPullRequests("", repoUrl)
-      .then((res) => {
-        if (active) dispatch(setPullRequests({ data: res }));
-      })
-      .catch((error) => console.error("Failed to load pull requests", error))
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => { active = false; };
-  }, [dispatch, repoUrl]);
+    if (!repoUrl) return;
 
-  return loading;
+    const controller = new AbortController();
+    const { signal } = controller;
+    setLoading(true);
+    setError("");
+    fetchPullRequests("", repoUrl, { number, signal })
+      .then((data) => { if (!signal.aborted) setPullRequests(data); })
+      .catch((error) => {
+        if (!signal.aborted) setError(number && error.status === 404 ? "Pull request not found." : error.message);
+      })
+      .finally(() => { if (!signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [repoUrl, number]);
+
+  return { loading, error, pullRequests };
 };

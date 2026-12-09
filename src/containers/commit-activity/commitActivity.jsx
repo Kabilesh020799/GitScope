@@ -7,13 +7,14 @@ import { useNavigate } from "react-router-dom";
 import { CircularProgress } from "@mui/material";
 import { useCommitStats } from "../../hooks/useCommitStats";
 import { useContributorFilter } from "../../hooks/useContributorFilter";
+import { GUEST_COMMIT_PAGES } from "./apiUtils";
 
 const CommitActivity = () => {
-  const [year, setYear] = useState(new Date().getFullYear());
+  const [year, setYear] = useState(new Date().getUTCFullYear());
 
   const { repoUrl } = useSelector((state) => state.loginReducer);
   const navigate = useNavigate();
-  const { years, commits, loading } = useCommitStats(year);
+  const { years, commits, loading, truncated, error } = useCommitStats(year);
   const {
     searchQuery,
     setSearchQuery,
@@ -106,12 +107,15 @@ const CommitActivity = () => {
       </div>
 
       <div className="commit-activity-graphs">
+        {!loading && !error && truncated && <p>Showing the most recent {(GUEST_COMMIT_PAGES * 100).toLocaleString()} commits in {year}.</p>}
         {loading ? (
           <div className="commit-activity-loading" role="status" aria-label="Loading commit activity">
             <CircularProgress size={60} />
             <span>Building your commit calendar…</span>
           </div>
-        ) : commits.length > 0 ? (
+        ) : error ? (
+          <div className="no-commits-text" role="alert"><strong>Could not load commits</strong><span>{error}</span></div>
+        ) : filteredCommits.length > 0 ? (
           <Heatmap data={filteredCommits} />
         ) : (
           <div className="no-commits-text"><strong>No commits found</strong><span>Try another year or clear contributor filters.</span></div>

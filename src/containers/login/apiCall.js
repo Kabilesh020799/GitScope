@@ -1,5 +1,7 @@
-import { extractRepoName, getHeaders, getStorage } from "../../utils/common-utils";
+import { constructGitUrl, extractRepoName, getHeaders, getStorage, parseRepositoryUrl } from "../../utils/common-utils";
 import { ENDPOINTS } from "../../constants/api";
+import api from "../../requests";
+
 
 const addRepository = async (repoUrl, bearerToken) => {
   try {
@@ -44,4 +46,22 @@ const fetchRepos = async (bearerToken) => {
   }
 };
 
-export { addRepository, fetchRepos };
+const findPublicRepository = async (input, signal) => {
+  const repositoryUrl = parseRepositoryUrl(input);
+  if (!repositoryUrl) {
+    throw new Error("Enter a GitHub repository as owner/repository or paste its repository URL.");
+  }
+
+  try {
+    const response = await api.get(constructGitUrl(repositoryUrl), { signal });
+    const { full_name: fullName } = await response.json();
+    return `https://github.com/${fullName}`;
+  } catch (error) {
+    if (error.status === 404) {
+      throw new Error("Public repository not found. Check the owner and repository name.");
+    }
+    throw error;
+  }
+};
+
+export { addRepository, fetchRepos, findPublicRepository };

@@ -1,36 +1,28 @@
-import { useEffect } from "react";
-import { useDispatch, useSelector } from "react-redux";
+import { useEffect, useState } from "react";
+import { useSelector } from "react-redux";
 import { getAllComments } from "../containers/comment-activity/apiUtils";
-import {
-  addCreatedDate,
-  clearLoading,
-  setComments,
-  setLoading,
-} from "../containers/dashboard/reducer";
-import { getTotalCommits } from "../containers/dashboard/apiUtils";
+import { useRepositoryYears } from "./useRepositoryYears";
 
 export const useCommentData = (year) => {
-  const dispatch = useDispatch();
   const repoUrl = useSelector((state) => state.loginReducer.repoUrl);
+  const { years } = useRepositoryYears();
+  const [comments, setComments] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    dispatch(setLoading());
+    if (!repoUrl) return;
 
-    let active = true;
-    getAllComments({ year, repoUrl })
-      .then((res) => {
-        if (active) dispatch(setComments({ data: res }));
-      })
-      .finally(() => {
-        if (active) dispatch(clearLoading());
-      })
-      .catch(() => {
-        if (active) dispatch(clearLoading());
-      });
+    const controller = new AbortController();
+    const { signal } = controller;
+    setLoading(true);
+    setError("");
+    getAllComments({ year, repoUrl, signal })
+      .then((data) => { if (!signal.aborted) setComments(data); })
+      .catch((error) => { if (!signal.aborted) setError(error.message); })
+      .finally(() => { if (!signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [year, repoUrl]);
 
-    getTotalCommits(repoUrl).then((res) => {
-      if (active) dispatch(addCreatedDate({ data: res.createdYear }));
-    }).catch((error) => console.error("Failed to load repository dates", error));
-    return () => { active = false; };
-  }, [year, repoUrl, dispatch]);
+  return { comments, years, loading, error };
 };

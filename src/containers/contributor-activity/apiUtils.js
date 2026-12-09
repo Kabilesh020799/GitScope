@@ -1,75 +1,48 @@
 import api from "../../requests";
-import { constructGitUrl, getStorage } from "../../utils/common-utils";
+import { constructGitUrl } from "../../utils/common-utils";
 
-const getAllCollaborators = async (repoUrlParam) => {
-  const repoUrl = repoUrlParam || getStorage("repo-url");
-  const res = await api.get(constructGitUrl(repoUrl, `stats/contributors`));
-  const data = await res.json();
+let cachedRepository;
+let cachedStats;
 
-  const allTimeData = data
-    .map((contributor) => {
-      const totalCommits = contributor.weeks.reduce((acc, w) => acc + w.c, 0);
-      const totalAdditions = contributor.weeks.reduce((acc, w) => acc + w.a, 0);
-      const totalDeletions = contributor.weeks.reduce((acc, w) => acc + w.d, 0);
-
-      return {
-        login: contributor.author?.login || "unknown",
-        totalCommits,
-        totalAdditions,
-        totalDeletions,
-        year: "all",
-      };
-    })
-    .filter((c) => c.totalCommits > 0);
-
-  return allTimeData;
+const loadStats = async (repoUrl) => {
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const response = await api.get(constructGitUrl(repoUrl, "stats/contributors"));
+    if (response.status === 204) return [];
+    if (response.status !== 202) return response.json();
+    if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
+  throw new Error("GitHub is still preparing contributor statistics. Try again shortly.");
 };
 
-const getAllCollaboratorsByYear = async (
-  year,
-  maxRetries = 5,
-  delay = 2000,
-  repoUrlParam
-) => {
-  const repoUrl = repoUrlParam || getStorage("repo-url");
-  const fetchStats = async (retries) => {
-    const res = await api.get(constructGitUrl(repoUrl, `stats/contributors`));
+const getContributorStats = (repoUrl) => {
+  if (cachedRepository === repoUrl && cachedStats) return cachedStats;
 
-    if (res.status === 202) {
-      if (retries === 0)
-        throw new Error("GitHub stats not ready after retries.");
-      await new Promise((resolve) => setTimeout(resolve, delay));
-      return fetchStats(retries - 1);
-    }
-
-    const rawData = await res.json();
-    return rawData || [];
-  };
-
-  const data = await fetchStats(maxRetries);
-
-  const filteredData = data
-    .map((contributor) => {
-      const filteredWeeks = contributor.weeks.filter((week) => {
-        const weekDate = new Date(week.w * 1000); // Convert UNIX timestamp to JS Date
-        return weekDate.getFullYear() === year;
-      });
-
-      const totalCommits = filteredWeeks.reduce((acc, w) => acc + w.c, 0);
-      const totalAdditions = filteredWeeks.reduce((acc, w) => acc + w.a, 0);
-      const totalDeletions = filteredWeeks.reduce((acc, w) => acc + w.d, 0);
-
-      return {
-        login: contributor.author?.login || "unknown",
-        totalCommits,
-        totalAdditions,
-        totalDeletions,
-        year,
-      };
-    })
-    .filter((c) => c.totalCommits > 0); // Exclude contributors with no commits in that year
-
-  return filteredData;
+  cachedRepository = repoUrl;
+  const pending = loadStats(repoUrl).catch((error) => {
+    if (cachedStats === pending) cachedStats = null;
+    throw error;
+  });
+  cachedStats = pending;
+  return pending;
 };
 
-export { getAllCollaborators, getAllCollaboratorsByYear };
+const getAllCollaborators = async (repoUrl, year = "all") => {
+  const stats = await getContributorStats(repoUrl);
+  return stats
+    .filter((contributor) => contributor.author?.login)
+    .map((contributor) => {
+      const weeks = year === "all"
+        ? contributor.weeks
+        : contributor.weeks.filter(({ w }) => new Date(w * 1000).getUTCFullYear() === year);
+      return {
+        login: contributor.author.login,
+        totalCommits: weeks.reduce((total, week) => total + week.c, 0),
+        totalAdditions: weeks.reduce((total, week) => total + week.a, 0),
+        totalDeletions: weeks.reduce((total, week) => total + week.d, 0),
+      };
+    })
+    .filter(({ totalCommits }) => totalCommits > 0)
+    .sort((first, second) => second.totalCommits - first.totalCommits);
+};
+
+export { getAllCollaborators };

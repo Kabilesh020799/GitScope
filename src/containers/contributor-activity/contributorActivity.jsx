@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useState } from "react";
 import "./style.scss";
 import BubbleChart from "../../components/bubble-chart";
 import { CircularProgress } from "@mui/material";
@@ -8,9 +8,8 @@ import { useContributorStats } from "../../hooks/useContributorStats";
 
 const ContributorActivity = () => {
   const [year, setYear] = useState("all");
-  const [years, setYears] = useState([]);
   const navigate = useNavigate();
-  const { collaborators, createdYear, loading } = useContributorStats(year);
+  const { collaborators, years, loading, error } = useContributorStats(year);
 
   const onSelectYear = (selectedYear) => {
     setYear(selectedYear);
@@ -20,26 +19,12 @@ const ContributorActivity = () => {
     navigate("/dashboard");
   };
 
-  const prepareBubbleChartData = useCallback(() => {
-    return collaborators.map((c) => ({
-      login: c.login,
-      contributions: c.totalCommits,
-      additions: c.totalAdditions,
-      deletions: c.totalDeletions,
-    }));
-  }, [collaborators]);
-
-  useEffect(() => {
-    if (createdYear) {
-      const firstYear = new Date(createdYear).getFullYear();
-      const endYear = new Date().getFullYear();
-      const generatedYears = [];
-      for (let y = endYear; y >= firstYear; y--) {
-        generatedYears.push(y);
-      }
-      setYears(generatedYears);
-    }
-  }, [createdYear]);
+  const chartData = collaborators.map((c) => ({
+    login: c.login,
+    contributions: c.totalCommits,
+    additions: c.totalAdditions,
+    deletions: c.totalDeletions,
+  }));
 
   return (
     <div className="contributor-activity">
@@ -62,8 +47,10 @@ const ContributorActivity = () => {
           <CircularProgress />
           <span>Calculating contributor activity…</span>
         </div>
+      ) : error ? (
+        <div className="contributor-activity-empty" role="alert">{error}</div>
       ) : collaborators.length ? (
-        <BubbleChart data={prepareBubbleChartData()} />
+        <BubbleChart data={chartData} />
       ) : (
         <div className="contributor-activity-empty"><strong>No contributor activity found</strong><span>Try another reporting period.</span></div>
       )}

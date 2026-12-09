@@ -9,14 +9,13 @@ import {
   Select,
 } from "@mui/material";
 import "./style.scss";
-import { useDispatch, useSelector } from "react-redux";
-import { replaceCollaborators } from "../dashboard/reducer";
+import { useSelector } from "react-redux";
 import { getAllCollaborators } from "../contributor-activity/apiUtils";
 import { useNavigate } from "react-router-dom";
+import { isGitHubPages } from "../../constants/api";
 
 const UserContributions = () => {
-  const dispatch = useDispatch();
-  const { collaborators } = useSelector((state) => state.commitReducer);
+  const [collaborators, setCollaborators] = useState([]);
   const repoUrl = useSelector((state) => state.loginReducer.repoUrl);
   const [dropdownValue, setDropdownValue] = useState("");
   const [radarData, setRadarData] = useState(null);
@@ -35,40 +34,41 @@ const UserContributions = () => {
     getAllCollaborators(repoUrl)
       .then((res) => {
         if (active) {
-          dispatch(replaceCollaborators({ data: res }));
+          setCollaborators(res);
         }
       })
       .catch((err) => {
-        console.error(err);
-        if (active) setError("We couldn't load the contributor list. Please try again.");
+        if (active) setError(err.message || "Could not load the contributor list.");
       })
       .finally(() => {
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [dispatch, repoUrl]);
+  }, [repoUrl]);
 
-  const onSelectDropdown = useCallback((value) => {
-    const selectedUser = value.target.value;
-    setDropdownValue(selectedUser);
+  useEffect(() => {
+    if (!dropdownValue || !repoUrl) return;
+
+    const controller = new AbortController();
+    const { signal } = controller;
     setLoading(true);
     setError("");
-    fetchGitHubData(selectedUser)
-      .then((res) => {
-        setRadarData([
-          { axis: "Commits", value: res.commits },
-          { axis: "Pull Requests", value: res.pullRequests },
-          { axis: "Code Reviews", value: res.codeReviews },
-        ]);
+    setRadarData(null);
+    fetchGitHubData(repoUrl, dropdownValue, signal)
+      .then((data) => {
+        if (!signal.aborted) {
+          setRadarData([
+            { axis: "Commits", value: data.commits },
+            { axis: "Pull Requests", value: data.pullRequests },
+            { axis: isGitHubPages ? "PRs Reviewed" : "Review Comments", value: data.codeReviews },
+          ]);
+        }
       })
-      .catch((err) => {
-        console.error(err);
-        setError("We couldn't load this contributor's activity. Please try again.");
-      })
-      .finally(() => {
-        setLoading(false);
-      });
-  }, []);
+      .catch((error) => { if (!signal.aborted) setError(error.message); })
+      .finally(() => { if (!signal.aborted) setLoading(false); });
+
+    return () => controller.abort();
+  }, [dropdownValue, repoUrl]);
 
   return (
     <div className="user-contributions">
@@ -87,8 +87,9 @@ const UserContributions = () => {
           labelId="contributor-select-label"
           id="contributor-select"
           label="Select User"
-          onChange={onSelectDropdown}
+          onChange={(event) => setDropdownValue(event.target.value)}
           value={dropdownValue}
+          disabled={!collaborators.length}
         >
           {collaborators?.map((collaborator) => (
             <MenuItem
@@ -111,7 +112,7 @@ const UserContributions = () => {
         </div>
       ) : radarData ? (
         <RadarChart data={radarData} />
-      ) : !error ? <div className="user-contributions-empty"><strong>Select a contributor</strong><span>Their activity profile will appear here.</span></div> : null}
+      ) : !error ? <div className="user-contributions-empty"><strong>{collaborators.length ? "Select a contributor" : "No contributors found"}</strong>{collaborators.length > 0 && <span>Their activity profile will appear here.</span>}</div> : null}
       </section>
     </div>
   );

@@ -58,7 +58,7 @@ docker compose down -v        # stop and delete the local database volume
 
 The [GitScope Pages site](https://kabilesh020799.github.io/GitScope/) publishes the React frontend. In the repository’s **Settings → Pages**, set **Source** to **GitHub Actions**. The **Deploy to GitHub Pages** workflow validates and publishes the frontend on pushes to `main`. You can also run it on `main` from the **Actions** tab. Pages links use paths such as `/GitScope/#/search` so they work when opened directly or refreshed.
 
-Pages runs in guest mode. Enter `owner/repository` or paste a GitHub repository URL to analyze a public repository. The frontend reads public data directly from GitHub, subject to its [unauthenticated REST API rate limit](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#primary-rate-limit-for-unauthenticated-users). The Go API and PostgreSQL support accounts and saved repositories in the Docker deployment.
+Pages runs in guest mode. Enter `owner/repository` or paste a GitHub repository URL to analyze a public repository. Analytics links include the repository so they can be shared, as in the [React commit activity view](https://kabilesh020799.github.io/GitScope/#/commit-activity?repo=react%2Freact). Guest views sample large result sets where needed to stay within GitHub’s [unauthenticated REST API rate limit](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#primary-rate-limit-for-unauthenticated-users). The Go API and PostgreSQL support accounts and saved repositories in the Docker deployment.
 
 ### Local development
 

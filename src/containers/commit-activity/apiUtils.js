@@ -1,28 +1,43 @@
 import api from "../../requests";
-import { constructGitUrl, getLinkPage, getStorage, mapWithConcurrency } from "../../utils/common-utils";
+import { isGitHubPages } from "../../constants/api";
+import { constructGitUrl, getLinkPage, mapWithConcurrency } from "../../utils/common-utils";
 
-// get commits info for the repo
-const getAllCommits = async (filter, repoUrlParam) => {
-  const resolvedRepoUrl = repoUrlParam || getStorage("repo-url");
-  const baseUrl = `commits?per_page=100${filter ? `&${filter}` : ""}&page=`;
+export const GUEST_COMMIT_PAGES = 12;
 
-  const firstResponse = await api.get(
-    constructGitUrl(resolvedRepoUrl, `${baseUrl}1`)
+const getAllCommits = async (filter, repoUrl, signal) => {
+  const fetchPage = (page) => api.get(
+    constructGitUrl(repoUrl, `commits?per_page=100&${filter}&page=${page}`),
+    { signal }
   );
-  const firstPageData = await firstResponse.json();
-  const linkHeader = firstResponse.headers.get("Link");
-  if (!linkHeader) {
-    return [...firstPageData];
+
+  try {
+    const first = await fetchPage(1);
+    const commits = await first.json();
+    const links = first.headers.get("Link");
+    const lastPage = getLinkPage(links, "last");
+    const limit = isGitHubPages ? GUEST_COMMIT_PAGES : Infinity;
+
+    if (lastPage) {
+      const pageCount = Math.min(lastPage, limit);
+      const pages = Array.from({ length: pageCount - 1 }, (_, index) => index + 2);
+      const batches = await mapWithConcurrency(pages, async (page) => {
+        const response = await fetchPage(page);
+        return response.json();
+      }, 3);
+      return { commits: commits.concat(...batches), truncated: lastPage > pageCount };
+    }
+
+    let next = getLinkPage(links, "next");
+    while (next && next <= limit) {
+      const response = await fetchPage(next);
+      commits.push(...await response.json());
+      next = getLinkPage(response.headers.get("Link"), "next");
+    }
+    return { commits, truncated: Boolean(next) };
+  } catch (error) {
+    if (error.status === 409) return { commits: [], truncated: false };
+    throw error;
   }
-
-  const totalPages = getLinkPage(linkHeader, "last") || 1;
-
-  const pages = Array.from({ length: totalPages - 1 }, (_, i) => i + 2);
-  const remainingPages = await mapWithConcurrency(pages, async (page) => {
-    const res = await api.get(constructGitUrl(resolvedRepoUrl, `${baseUrl}${page}`));
-    return res.json();
-  }, 6);
-  return [firstPageData, ...remainingPages].flat();
 };
 
 export { getAllCommits };

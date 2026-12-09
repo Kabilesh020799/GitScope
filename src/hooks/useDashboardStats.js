@@ -1,4 +1,5 @@
-import { useDispatch } from "react-redux";
+import { useEffect, useState } from "react";
+import { useDispatch, useSelector } from "react-redux";
 import {
   getCollaborators,
   getTotalCommits,
@@ -9,42 +10,42 @@ import {
   addTotalCollaborators,
   addTotalCommits,
   setPulls,
+  setSummaryRepoUrl,
 } from "../containers/dashboard/reducer";
-import { useEffect, useState } from "react";
+import { isGitHubPages } from "../constants/api";
 
 export const useDashboardStats = (repoUrl) => {
   const dispatch = useDispatch();
-  const [loading, setLoading] = useState(Boolean(repoUrl));
+  const summaryRepoUrl = useSelector((state) => state.commitReducer.summaryRepoUrl);
+  const cached = isGitHubPages && summaryRepoUrl === repoUrl;
+  const [loading, setLoading] = useState(Boolean(repoUrl && !cached));
   const [error, setError] = useState("");
 
   useEffect(() => {
+    if (!repoUrl || cached) {
+      setLoading(false);
+      return;
+    }
+
     let active = true;
-    const fetchStats = async () => {
-      setLoading(true);
-      setError("");
-      Promise.all([
-        getTotalCommits(repoUrl).then((res) => {
-          if (active) dispatch(addTotalCommits({ data: res?.length }));
-          if (active) dispatch(addCreatedDate({ data: res?.createdYear }));
-        }),
-        getCollaborators(repoUrl).then((res) => {
-          if (res.status !== 403) {
-            if (active) dispatch(addTotalCollaborators({ data: res?.length }));
-          }
-        }),
-        getTotalPullRequests(repoUrl).then((res) => {
-          if (active) dispatch(setPulls({ data: res?.length }));
-        }),
-      ]).catch((error) => {
+    setLoading(true);
+    setError("");
+    Promise.all([getTotalCommits(repoUrl), getCollaborators(repoUrl), getTotalPullRequests(repoUrl)])
+      .then(([commits, contributors, pulls]) => {
+        if (!active) return;
+        dispatch(addTotalCommits({ data: commits.length }));
+        dispatch(addCreatedDate({ data: commits.createdYear }));
+        dispatch(addTotalCollaborators({ data: contributors.length }));
+        dispatch(setPulls({ data: pulls.length }));
+        dispatch(setSummaryRepoUrl(repoUrl));
+      })
+      .catch((error) => {
         if (active) setError(error.message || "Could not load repository activity.");
       })
-        .finally(() => active && setLoading(false));
-    };
+      .finally(() => { if (active) setLoading(false); });
 
-    if (repoUrl) fetchStats();
-    else setLoading(false);
     return () => { active = false; };
-  }, [dispatch, repoUrl]);
+  }, [cached, dispatch, repoUrl]);
 
   return { loading, error };
 };
